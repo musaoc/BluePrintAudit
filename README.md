@@ -9,6 +9,8 @@
 [![PyMuPDF](https://img.shields.io/badge/PyMuPDF-Spatial%20Vector%20AI-red)](https://pymupdf.readthedocs.io/)
 [![Graph](https://img.shields.io/badge/Knowledge%20Graph-NetworkX%20%7C%20Neo4j-blue)](https://networkx.org/)
 
+![BlueprintAudit Interactive Walkthrough](docs/demo.gif)
+
 ---
 
 ## Why BlueprintAudit?
@@ -197,7 +199,9 @@ report, graph_store, markedup_pdf_path = agent_pipeline.process("path/to/drawing
 ```text
 BluePrintAudit/
 ├── .github/workflows/ci.yml        # Automated pytest + Docker CI
-├── docs/screenshots/               # UI screenshots used in documentation
+├── docs/
+│   ├── demo.gif                    # Animated walkthrough shown above
+│   └── screenshots/                # UI screenshots used in documentation
 ├── src/
 │   ├── agent/                      # LangGraph StateGraph, registry, and AIA G716 RFI tools
 │   ├── api/                        # FastAPI server, upload/TTL security, REST & export endpoints
