@@ -1,0 +1,33 @@
+services:
+  blueprintaudit:
+    build: .
+    container_name: blueprintaudit
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - ALLOW_SERVER_GEMINI_KEY=${ALLOW_SERVER_GEMINI_KEY:-false}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODELS=${GEMINI_MODELS:-gemini-4-hydrogen,gemini-3.8-flash,gemini-3.7-flash,gemini-3.1-flash-lite}
+      - GRAPH_BACKEND=${GRAPH_BACKEND:-networkx}
+      - MAX_UPLOAD_MB=${MAX_UPLOAD_MB:-50}
+      - JOB_TTL_SECONDS=${JOB_TTL_SECONDS:-3600}
+    volumes:
+      - blueprintaudit_output:/app/output
+
+  neo4j:
+    image: neo4j:5-community
+    container_name: blueprintaudit-neo4j
+    profiles: ["neo4j"]
+    restart: unless-stopped
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    environment:
+      - NEO4J_AUTH=neo4j/${NEO4J_PASSWORD:-change_me_in_production}
+    volumes:
+      - neo4j_data:/data
+
+volumes:
+  blueprintaudit_output:
+  neo4j_data:

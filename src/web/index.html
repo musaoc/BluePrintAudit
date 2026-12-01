@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Open-Source AI-Powered QA/QC Audit Layer, Interactive PDF Hyperlinker, and Knowledge Graph for Construction Drawings.">
+    <title>BlueprintAudit | Open-Source Construction Drawing QA/QC</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/lib/vis-9.1.2/vis-network.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Top Navigation Header -->
+    <header class="app-header">
+        <div class="header-brand">
+            <div class="brand-icon" aria-label="BlueprintAudit Brand Mark">
+                <svg viewBox="0 0 24 24" class="brand-svg" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m2 22 1-1h3l9-9"/>
+                    <path d="M3 21v-3l9-9"/>
+                    <path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9"/>
+                    <path d="m9 15 6-6"/>
+                    <path d="m14 10 3 3"/>
+                </svg>
+            </div>
+            <div class="brand-info">
+                <h1>BlueprintAudit</h1>
+                <span class="brand-tag">Open-Source Construction Drawing QA/QC &bull; MarkedUp.io Alternative</span>
+            </div>
+        </div>
+        <div class="header-status">
+            <span class="status-indicator live" aria-hidden="true"></span>
+            <span class="status-text" id="engine-status">Engine Ready</span>
+            <button type="button" id="btn-llm-key" class="model-badge model-badge-btn" title="Connect your Gemini API key for Gemini 4 Hydrogen AI reasoning & risk briefs">
+                <span id="llm-key-badge-text">Connect Gemini AI Key</span>
+            </button>
+        </div>
+    </header>
+
+    <div class="app-layout">
+        <!-- Sidebar Controls -->
+        <aside class="sidebar-panel">
+            <div class="panel-section">
+                <h3>
+                    <svg class="section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/>
+                    </svg>
+                    Select Drawing Set
+                </h3>
+                <label for="drawing-source-select" class="field-label">Drawing Source</label>
+                <select id="drawing-source-select" class="custom-select">
+                    <option value="synthetic">Synthetic CAD Set (4 Sheets w/ Injected Errors)</option>
+                </select>
+
+                <div class="upload-box" id="upload-dropzone">
+                    <input type="file" id="pdf-file-input" accept=".pdf" class="file-hidden">
+                    <div class="upload-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/>
+                            <path d="M12 12v9"/>
+                            <path d="m16 16-4-4-4 4"/>
+                        </svg>
+                    </div>
+                    <div class="upload-text">Drop CAD PDF or <span>Browse</span></div>
+                    <div class="upload-hint" id="upload-hint-text">ARCH D / Vector Multi-Sheet PDF (Max 50 MB)</div>
+                </div>
+                <div id="selected-file-display" class="selected-file-chip hidden">
+                    <span id="active-filename">None</span>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <h3>
+                    <svg class="section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="18" cy="5" r="3"/>
+                        <circle cx="6" cy="12" r="3"/>
+                        <circle cx="18" cy="19" r="3"/>
+                        <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
+                        <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+                    </svg>
+                    Graph Backend
+                </h3>
+                <div class="radio-group">
+                    <label class="radio-card">
+                        <input type="radio" name="graph-backend" value="networkx" checked>
+                        <div class="radio-content">
+                            <span class="radio-title">NetworkX</span>
+                            <span class="radio-desc">In-Memory (Fast Local)</span>
+                        </div>
+                    </label>
+                    <label class="radio-card">
+                        <input type="radio" name="graph-backend" value="neo4j">
+                        <div class="radio-content">
+                            <span class="radio-title">Neo4j</span>
+                            <span class="radio-desc">Enterprise Cypher</span>
+                        </div>
+                    </label>
+                </div>
+            </div>
+
+            <div class="panel-section action-section">
+                <button id="btn-run-audit" class="btn-primary">
+                    <span class="btn-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <polygon points="5 3 19 12 5 21 5 3"/>
+                        </svg>
+                    </span>
+                    <span>Run Drawing Audit</span>
+                </button>
+                <button id="btn-download-pdf" class="btn-secondary" disabled>
+                    <span class="btn-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                            <polyline points="7 10 12 15 17 10"/>
+                            <line x1="12" y1="15" x2="12" y2="3"/>
+                        </svg>
+                    </span>
+                    <span>Download Bluebeam PDF</span>
+                </button>
+                <button id="btn-download-bcf" class="btn-secondary" disabled title="Export BCF 2.1 XML package for Revit, Navisworks & Procore">
+                    <span class="btn-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="m7.5 4.27 9 5.15"/>
+                            <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
+                            <path d="m3.3 7 8.7 5 8.7-5"/>
+                            <path d="M12 22V12"/>
+                        </svg>
+                    </span>
+                    <span>Export BCF 2.1 (BIM / Revit)</span>
+                </button>
+            </div>
+
+            <div class="panel-section audit-rules-list">
+                <h4>Verified ConTech Rules</h4>
+                <ul>
+                    <li>
+                        <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="20 6 9 17 4 12"/>
+                        </svg>
+                        <span>Dead-End Callout Traversal</span>
+                    </li>
+                    <li>
+                        <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="20 6 9 17 4 12"/>
+                        </svg>
+                        <span>Door Schedule Reconciliation</span>
+                    </li>
+                    <li>
+                        <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="20 6 9 17 4 12"/>
+                        </svg>
+                        <span>Master Sheet Index Compliance</span>
+                    </li>
+                    <li>
+                        <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="20 6 9 17 4 12"/>
+                        </svg>
+                        <span>Keynote & Legend Verification</span>
+                    </li>
+                </ul>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="main-content">
+            <!-- Progress Banner -->
+            <div id="progress-container" class="progress-card hidden">
+                <div class="progress-header">
+                    <span id="progress-step-text">Processing...</span>
+                    <span id="progress-percentage">0%</span>
+                </div>
+                <div class="progress-bar-track">
+                    <div id="progress-bar-fill" class="progress-bar-fill" style="width: 0%;"></div>
+                </div>
+            </div>
+
+            <!-- KPI Summary Cards -->
+            <section class="kpi-grid">
+                <div class="kpi-card">
+                    <div class="kpi-icon-wrap kpi-icon-blue">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                            <polyline points="14 2 14 8 20 8"/>
+                            <line x1="16" y1="13" x2="8" y2="13"/>
+                            <line x1="16" y1="17" x2="8" y2="17"/>
+                            <polyline points="10 9 9 9 8 9"/>
+                        </svg>
+                    </div>
+                    <div class="kpi-content">
+                        <span class="kpi-label">Sheets Audited</span>
+                        <span class="kpi-value" id="kpi-sheets">0</span>
+                        <span class="kpi-sub">Total drawing pages</span>
+                    </div>
+                </div>
+                <div class="kpi-card error-card">
+                    <div class="kpi-icon-wrap kpi-icon-red">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10"/>
+                            <line x1="12" y1="8" x2="12" y2="12"/>
+                            <line x1="12" y1="16" x2="12.01" y2="16"/>
+                        </svg>
+                    </div>
+                    <div class="kpi-content">
+                        <span class="kpi-label">Critical Errors</span>
+                        <span class="kpi-value text-error" id="kpi-errors">0</span>
+                        <span class="kpi-sub">Broken references</span>
+                    </div>
+                </div>
+                <div class="kpi-card warning-card">
+                    <div class="kpi-icon-wrap kpi-icon-amber">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>
+                            <line x1="12" y1="9" x2="12" y2="13"/>
+                            <line x1="12" y1="17" x2="12.01" y2="17"/>
+                        </svg>
+                    </div>
+                    <div class="kpi-content">
+                        <span class="kpi-label">Warnings</span>
+                        <span class="kpi-value text-warning" id="kpi-warnings">0</span>
+                        <span class="kpi-sub">Index & schedule gaps</span>
+                    </div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-icon-wrap kpi-icon-orange">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="18" cy="5" r="3"/>
+                            <circle cx="6" cy="12" r="3"/>
+                            <circle cx="18" cy="19" r="3"/>
+                            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
+                            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+                        </svg>
+                    </div>
+                    <div class="kpi-content">
+                        <span class="kpi-label">Graph Entities</span>
+                        <span class="kpi-value" id="kpi-nodes">0</span>
+                        <span class="kpi-sub" id="kpi-edges">0 Relationships</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Navigation Tabs -->
+            <nav class="view-tabs">
+                <button class="tab-btn active" data-tab="tab-findings">
+                    <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+                        <rect x="8" y="2" width="8" height="4" rx="1" ry="1"/>
+                        <path d="M9 12h6"/>
+                        <path d="M9 16h6"/>
+                    </svg>
+                    <span>QA/QC Findings</span>
+                    <span class="tab-badge" id="tab-findings-count">0</span>
+                </button>
+                <button class="tab-btn" data-tab="tab-graph">
+                    <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="18" cy="5" r="3"/>
+                        <circle cx="6" cy="12" r="3"/>
+                        <circle cx="18" cy="19" r="3"/>
+                        <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
+                        <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+                    </svg>
+                    <span>Knowledge Graph</span>
+                </button>
+                <button class="tab-btn" data-tab="tab-preview">
+                    <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
+                        <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                    <span>Drawing Markup Preview</span>
+                </button>
+                <button class="tab-btn" data-tab="tab-rfis">
+                    <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                        <polyline points="14 2 14 8 20 8"/>
+                        <line x1="12" y1="18" x2="12" y2="12"/>
+                        <line x1="9" y1="15" x2="15" y2="15"/>
+                    </svg>
+                    <span>AIA G716 RFIs</span>
+                    <span class="tab-badge" id="tab-rfis-count">0</span>
+                </button>
+                <button class="tab-btn" data-tab="tab-risk">
+                    <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/>
+                        <path d="m9 12 2 2 4-4"/>
+                    </svg>
+                    <span>Executive Risk Assessment</span>
+                </button>
+                <button class="tab-btn" data-tab="tab-logs">
+                    <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="4 17 10 11 4 5"/>
+                        <line x1="12" y1="19" x2="20" y2="19"/>
+                    </svg>
+                    <span>AI Execution Trace</span>
+                    <span class="tab-badge" id="tab-logs-count">0</span>
+                </button>
+            </nav>
+
+            <!-- Tab 1: Findings Table -->
+            <section id="tab-findings" class="tab-pane active">
+                <div class="tab-toolbar">
+                    <div class="filter-pills">
+                        <button class="filter-pill active" data-filter="all">All</button>
+                        <button class="filter-pill" data-filter="ERROR">Errors Only</button>
+                        <button class="filter-pill" data-filter="WARNING">Warnings</button>
+                        <button class="filter-pill" data-filter="DEAD_END_CALLOUT">Callouts</button>
+                        <button class="filter-pill" data-filter="DOOR_SCHEDULE_SYNC">Doors</button>
+                        <button class="filter-pill" data-filter="KEYNOTE_ORPHAN">Keynotes</button>
+                        <button class="filter-pill" data-filter="SHEET_INDEX_MISMATCH">Index</button>
+                    </div>
+                    <div class="toolbar-right-group">
+                        <span class="results-counter" id="findings-counter">Showing 0 findings</span>
+                        <button id="btn-export-csv" class="btn-sm" disabled title="Download findings as CSV">Export CSV</button>
+                        <button id="btn-export-json" class="btn-sm" disabled title="Download full audit report as JSON">Export JSON</button>
+                    </div>
+                </div>
+                <div id="findings-list" class="findings-container">
+                    <div class="empty-state">
+                        <div class="empty-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <circle cx="11" cy="11" r="8"/>
+                                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                                <line x1="11" y1="8" x2="11" y2="14"/>
+                                <line x1="8" y1="11" x2="14" y2="11"/>
+                            </svg>
+                        </div>
+                        <h3>No Active Audit Results</h3>
+                        <p>Select a drawing set and click "Run Drawing Audit" to inspect cross-references and schedules.</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Tab 2: Knowledge Graph -->
+            <section id="tab-graph" class="tab-pane">
+                <div class="graph-toolbar">
+                    <div class="graph-legend">
+                        <span class="legend-chip"><span class="dot" style="background:#214197"></span> Sheet</span>
+                        <span class="legend-chip"><span class="dot" style="background:#00a544"></span> Detail</span>
+                        <span class="legend-chip"><span class="dot" style="background:#ff5900"></span> Callout</span>
+                        <span class="legend-chip"><span class="dot" style="background:#7c3aed"></span> Door Tag</span>
+                        <span class="legend-chip"><span class="dot" style="background:#2b00ff"></span> Door Schedule</span>
+                        <span class="legend-chip"><span class="dot" style="background:#d97706"></span> Keynote</span>
+                    </div>
+                    <div class="graph-actions">
+                        <button id="btn-fit-graph" class="btn-sm">Fit View</button>
+                    </div>
+                </div>
+                <div id="network-container" class="network-canvas"></div>
+            </section>
+
+            <!-- Tab 3: Drawing Markup Preview -->
+            <section id="tab-preview" class="tab-pane">
+                <div class="preview-toolbar">
+                    <div class="sheet-selector-group">
+                        <label for="preview-sheet-select">Select Sheet Page:</label>
+                        <select id="preview-sheet-select" class="custom-select sm">
+                            <option value="1">Page 1 (Cover Sheet G-001)</option>
+                            <option value="2">Page 2 (Floor Plan A-101)</option>
+                            <option value="3">Page 3 (Wall Details A-501)</option>
+                            <option value="4">Page 4 (Door Schedule A-601)</option>
+                        </select>
+                    </div>
+                    <div class="preview-info-chip">
+                        <span>Native PDF /AP appearance streams with redlines & tags</span>
+                    </div>
+                </div>
+                <div class="sheet-viewport">
+                    <img id="preview-image" src="" alt="Marked-Up Drawing Sheet Preview" class="sheet-img hidden">
+                    <div id="preview-empty" class="empty-state">
+                        <div class="empty-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                                <circle cx="8.5" cy="8.5" r="1.5"/>
+                                <polyline points="21 15 16 10 5 21"/>
+                            </svg>
+                        </div>
+                        <h3>No Preview Available Yet</h3>
+                        <p>Run the audit to generate high-resolution rendered previews with redlines and callouts.</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Tab 4: AIA Document G716 RFI Drafts -->
+            <section id="tab-rfis" class="tab-pane">
+                <div class="tab-toolbar">
+                    <span class="results-counter" id="rfis-counter">0 AIA G716 RFIs generated</span>
+                    <div class="toolbar-right-group">
+                        <button id="btn-download-rfis-md" class="btn-sm" disabled>Download RFIs (.md)</button>
+                        <button id="btn-download-rfis-json" class="btn-sm" disabled>Download RFIs (.json)</button>
+                    </div>
+                </div>
+                <div id="rfis-list" class="findings-container">
+                    <div class="empty-state">
+                        <div class="empty-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                                <polyline points="14 2 14 8 20 8"/>
+                                <line x1="16" y1="13" x2="8" y2="13"/>
+                                <line x1="16" y1="17" x2="8" y2="17"/>
+                            </svg>
+                        </div>
+                        <h3>No RFI Drafts Generated Yet</h3>
+                        <p>Run a drawing audit to automatically synthesize AIA Document G716 Requests for Information for every discrepancy.</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Tab 5: Executive Risk Assessment -->
+            <section id="tab-risk" class="tab-pane">
+                <div class="risk-card">
+                    <div class="risk-header">
+                        <div class="risk-title">
+                            <span class="ai-sparkle">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/>
+                                    <path d="m9 12 2 2 4-4"/>
+                                </svg>
+                            </span>
+                            <h3>Executive Pre-Construction Risk Assessment</h3>
+                        </div>
+                        <span class="model-tag" id="risk-model-tag">Gemini 4 Hydrogen &amp; Flash Cascade</span>
+                    </div>
+                    <div id="risk-brief-content" class="risk-body">
+                        <p class="placeholder-text">Run the drawing audit to generate an executive risk assessment for General Contractors and Owners.</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Tab 5: AI Execution Trace (Full Tab) -->
+            <section id="tab-logs" class="tab-pane">
+                <div class="tab-toolbar">
+                    <div class="filter-pills" id="log-filter-pills">
+                        <button class="filter-pill active" data-logfilter="all">All Logs</button>
+                        <button class="filter-pill" data-logfilter="gemini">
+                            <svg class="pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="4" y="4" width="16" height="16" rx="2"/>
+                                <rect x="9" y="9" width="6" height="6"/>
+                                <line x1="9" y1="1" x2="9" y2="4"/>
+                                <line x1="15" y1="1" x2="15" y2="4"/>
+                                <line x1="9" y1="20" x2="9" y2="23"/>
+                                <line x1="15" y1="20" x2="15" y2="23"/>
+                                <line x1="20" y1="9" x2="23" y2="9"/>
+                                <line x1="20" y1="14" x2="23" y2="14"/>
+                                <line x1="1" y1="9" x2="4" y2="9"/>
+                                <line x1="1" y1="14" x2="4" y2="14"/>
+                            </svg>
+                            Gemini AI
+                        </button>
+                        <button class="filter-pill" data-logfilter="audit">
+                            <svg class="pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <circle cx="11" cy="11" r="8"/>
+                                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                            </svg>
+                            ConTech Audit
+                        </button>
+                        <button class="filter-pill" data-logfilter="parser">
+                            <svg class="pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <polygon points="12 2 2 7 12 12 22 7 12 2"/>
+                                <polyline points="2 17 12 22 22 17"/>
+                                <polyline points="2 12 12 17 22 12"/>
+                            </svg>
+                            CAD Parsing
+                        </button>
+                    </div>
+                    <div class="log-actions">
+                        <button id="btn-clear-tab-logs" class="btn-sm">Clear</button>
+                    </div>
+                </div>
+                <div class="full-terminal-container" id="full-terminal-container">
+                    <!-- Lines rendered by app.js -->
+                </div>
+            </section>
+
+            <!-- Persistent Bottom Docked Console Drawer -->
+            <section class="live-console-drawer" id="live-console-drawer">
+                <div class="console-drawer-header">
+                    <div class="console-drawer-title">
+                        <span class="pulse-dot"></span>
+                        <h4>Live Agent Reasoning & Execution Trace</h4>
+                        <span class="console-chip">Gemini 4 Hydrogen + Knowledge Graph Engine</span>
+                    </div>
+                    <div class="console-drawer-actions">
+                        <button id="btn-clear-dock-logs" class="btn-xs">Clear</button>
+                        <button id="btn-toggle-autoscroll" class="btn-xs active">Auto-scroll: ON</button>
+                        <button id="btn-toggle-drawer" class="btn-xs" title="Expand or minimize drawer">
+                            <svg class="btn-xs-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="18 15 12 9 6 15"/>
+                            </svg>
+                            <span id="drawer-toggle-text">Expand</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="console-drawer-body" id="console-drawer-body">
+                    <div class="terminal-line system-welcome">[System] BlueprintAudit AI Agent Console online. Ready for drawing audit.</div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- BYOK Gemini API Key Modal -->
+    <div id="llm-key-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="llm-modal-title">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="llm-modal-title">Connect Your Gemini AI Key</h3>
+                <button type="button" id="btn-close-llm-modal" class="btn-xs" aria-label="Close modal">Close</button>
+            </div>
+            <div class="modal-body">
+                <p class="modal-desc">
+                    BlueprintAudit combines a deterministic Knowledge Graph with <strong>Gemini 4 Hydrogen</strong> reasoning for executive risk briefs, fuzzy callout disambiguation, and agentic RFI workflows.
+                </p>
+                <p class="modal-desc">
+                    Paste your <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio Gemini API Key</a> below. Your key stays in your browser's local storage and is never saved on the server (deterministic checks also continue working if no key is set).
+                </p>
+                <label for="gemini-key-input" class="field-label">Gemini API Key</label>
+                <input type="password" id="gemini-key-input" class="modal-input" placeholder="AIzaSy..." autocomplete="off">
+                <div class="modal-actions">
+                    <button type="button" id="btn-save-llm-key" class="btn-primary modal-btn">Save Key Locally</button>
+                    <button type="button" id="btn-clear-llm-key" class="btn-sm">Clear Key</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="/lib/vis-9.1.2/vis-network.min.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
